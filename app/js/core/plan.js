@@ -94,9 +94,10 @@ export function scheduledFlows(ledger, today, until, { includeIncome = true } = 
     for (const l of live(ledger.loans).filter((x) => x.kind === 'installment' && x.issuerId === iss.id)) {
       let left = loanBalance(ledger, l);
       const each = Number(l.monthlyPayment) || (l.periods ? Number(l.principal) / Number(l.periods) : left);
-      for (let k = 1; left > 0.5 && k <= 60; k++) {
+      // firstOnNextBill: the current bill is already settled (e.g. 帳單分期), so period 1 is the next bill
+      for (let k = l.firstOnNextBill ? 0 : 1; left > 0.5 && k <= 60; k++) {
         const part = Math.min(each, left);
-        add(clampDay(addMonths(ym(due), k), iss.dueDay || Number(due.slice(8))), -part, `${l.name} 第 ${k} 期後續`, 'installment');
+        add(clampDay(addMonths(ym(due), k), iss.dueDay || Number(due.slice(8))), -part, `${l.name} 第 ${l.firstOnNextBill ? k + 1 : k} 期後續`, 'installment');
         left -= part;
       }
     }
