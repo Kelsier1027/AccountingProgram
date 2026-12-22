@@ -2,11 +2,12 @@
 // Day by day from the cash in bank accounts: known payments out, fixed income in (core/schedule.js).
 import { store } from '../store.js';
 import { paymentSchedule, yearEnd } from '../core/schedule.js';
+import { sellPlan } from '../core/sellplan.js';
 import { formatMoney, ymd, daysBetween } from '../core/util.js';
 import { esc, money, emptyState } from '../ui.js';
 
 const RANGES = [['30', '30 天'], ['60', '60 天'], ['90', '90 天'], ['year', '到年底']];
-const state = { range: '60' };
+const state = { range: '60', scenario: 'expected' };
 const KIND = { card: '卡費', installment: '分期', bill: '待繳', income: '入帳', loan: '貸款', iou: '還款' };
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
@@ -43,6 +44,47 @@ function rowHtml(r, today) {
   </tr>`;
 }
 
+const SCENARIOS = [['expected', '含預估獎金'], ['conservative', '只算確定的']];
+const num = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
+
+function sellHtml(plan, today) {
+  const seg = `<div class="seg" role="group" aria-label="情境">${SCENARIOS.map(([k, label]) =>
+    `<button class="btn sm ${state.scenario === k ? 'primary' : 'ghost'}" data-scenario="${k}" aria-pressed="${state.scenario === k}">${label}</button>`).join('')}</div>`;
+  if (!plan.tranches.length) {
+    return `<section class="block"><div class="block-head"><h2>賣股策略</h2>${seg}</div>
+      <p class="muted">到 ${md(plan.until)} 為止，依目前的存款、已知繳款、日常支出和${plan.scenario === 'expected' ? '預估收入' : '確定的收入'}推算，不需要賣股。</p></section>`;
+  }
+  const order = (o) => `<tr>
+      <td><strong>${esc(o.name)}</strong><br><small class="muted">${esc(o.symbol)}</small></td>
+      <td class="r"><strong>${esc(num(o.shares))}</strong> 股</td>
+      <td class="r">參考價 ${esc(num(o.price))}<br><small class="muted">${esc(o.currency)}</small></td>
+      <td class="r">限價不低於 <strong>${esc(num(o.limit))}</strong></td>
+      <td class="r">${money(o.net)}<br><small class="muted">費用 ${esc(formatMoney(o.cost))}</small></td></tr>`;
+  const card = (t, k) => {
+    const kinds = [...new Set(t.orders.map((o) => o.market))];
+    const down = t.ifDown10.map((d) => `${esc(d.symbol)} ${esc(num(d.shares))} 股`).join('、');
+    return `<div class="sell-tranche">
+      <h3>第 ${k + 1} 批　<span class="tag ${t.late ? 'crit' : ''}">${md(t.orderBy)}（${wd(t.orderBy)}）前下單${t.orderBy === today ? '・今天' : ''}</span>
+        <span class="tag">${md(t.needBy)} 前要有錢</span></h3>
+      ${t.late ? '<p class="notice small">時間已經很趕，建議今天就下單。</p>' : ''}
+      <p class="small">要補 ${esc(formatMoney(t.need))}，涵蓋到 ${md(t.coverUntil)}；對應：${t.causes.map((c) => `${md(c.date)} ${esc(c.label)} ${esc(formatMoney(-c.amount))}`).join('、')}</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>賣什麼</th><th class="r">賣幾股</th><th class="r">價格</th><th class="r">下單方式</th><th class="r">扣費後約得</th></tr></thead>
+        <tbody>${t.orders.map(order).join('')}</tbody></table></div>
+      ${t.short ? `<p class="notice small">持股不夠，這批還差 ${esc(formatMoney(t.short))}。</p>` : ''}
+      <details class="small"><summary>怎麼賣</summary><ol>${kinds.flatMap((m) => [`<li class="muted">${m === 'tw' ? '台股' : '美股'}</li>`, ...plan.steps[m].map((x) => `<li>${esc(x)}</li>`)]).join('')}</ol>
+        <p class="muted">若價格跌 10%，同樣的錢要賣：${down}。</p></details>
+    </div>`;
+  };
+  return `<section class="block">
+    <div class="block-head"><h2>賣股策略</h2>${seg}</div>
+    <p>到 ${md(plan.until)} 為止要分 ${plan.tranches.length} 批賣股，合計約得 ${esc(formatMoney(plan.totalNet))}；賣完剩 ${plan.remaining.map((r) => `${esc(r.name)} ${esc(num(r.shares))} 股`).join('、')}。</p>
+    ${plan.short ? `<p class="notice small">持股全部賣完仍差 ${esc(formatMoney(plan.short))}。</p>` : ''}
+    ${plan.tranches.map(card).join('')}
+    <p class="muted small">在需要用錢的最後一刻才賣，錢能多留在市場；各批時間已預留交割和轉帳的營業日（不含國定假日，請再提早一天確認）。
+      股數以目前價格計算，賣出順序、手續費、交割天數可在帳本設定（settings.sellPlan）調整。這是試算，不是投資建議。</p>
+  </section>`;
+}
+
 export function renderSchedule(root) {
   const today = ymd();
   const s = paymentSchedule(store.ledger, store.prices, today, state.range === 'year' ? { until: yearEnd(today) } : { horizonDays: Number(state.range) });
@@ -57,6 +99,7 @@ export function renderSchedule(root) {
     return;
   }
 
+  const sell = sellPlan(store.ledger, store.prices, today, { scenario: state.scenario });
   root.innerHTML = `
   <section class="block plan-verdict lv-${level}">
     <div class="block-head"><h2>${esc(title)}</h2>${range}</div>
@@ -71,6 +114,8 @@ export function renderSchedule(root) {
     ${s.warnings.staleAccounts.length ? `<p class="notice small">這些帳戶餘額超過兩週沒更新，結果可能不準：${s.warnings.staleAccounts.map((a) => esc(a.name)).join('、')}</p>` : ''}
   </section>
 
+  ${sellHtml(sell, today)}
+
   <section class="block">
     <h2>繳款時程</h2>
     ${s.rows.length ? `<div class="tbl-wrap"><table class="tbl sched"><thead><tr><th>備款日</th><th>項目</th><th class="r">繳完後餘額</th></tr></thead>
@@ -79,5 +124,6 @@ export function renderSchedule(root) {
     <p class="muted small">不含日常生活費與預估獎金。繳款截止日落在週六、週日的，提前到前一個週五；國定假日不會自動判斷。「估計」是還沒出帳的卡費，帳單出來後金額會變。同一天先扣款再計入帳，結果偏保守。</p>
   </section>`;
 
+  root.querySelectorAll('[data-scenario]').forEach((b) => (b.onclick = () => { state.scenario = b.dataset.scenario; renderSchedule(root); }));
   root.querySelectorAll('[data-range]').forEach((b) => (b.onclick = () => { state.range = b.dataset.range; renderSchedule(root); }));
 }

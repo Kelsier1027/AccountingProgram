@@ -5,6 +5,7 @@ import { totals, effectiveTransactions, monthSummary, billStatus, cardOutstandin
 import { findMatches, applyLink, unlink, autoMatch } from '../app/js/core/match.js';
 import { parseEInvoice, importInvoices, parseCsv, cardRowsToTransactions, importCardTransactions, guessCategory } from '../app/js/core/importers.js';
 import { liquidCash, scheduledFlows } from '../app/js/core/plan.js';
+import { sellPlan, tickSize } from '../app/js/core/sellplan.js';
 import { mergeLedgers } from '../app/js/core/merge.js';
 import { encryptJson, decryptJson, utf8ToB64, b64ToUtf8 } from '../app/js/core/crypto.js';
 import { parseDate, nameSimilarity } from '../app/js/core/util.js';
@@ -1153,4 +1154,47 @@ test('a bill paid from a notMine account stays out of the schedule', () => {
   const names = scheduledFlows(l, '2026-12-22', '2027-02-28').filter((f) => f.kind === 'bill').map((f) => f.label || f.name || '');
   assert.ok(names.some((n) => n.includes('房租')));
   assert.ok(!names.some((n) => n.includes('學貸利息')));
+});
+
+function sellLedger(shares) {
+  const l = emptyLedger();
+  l.settings = { plan: { livingMonthly: 0 } };
+  upsert(l, 'accounts', { name: '銀行', type: 'bank', balance: 5000, currency: 'TWD' });
+  upsert(l, 'bills', { name: '房租', amount: 20000, cycle: 'monthly', dueDay: 28, startMonth: '2026-12', payments: [] });
+  upsert(l, 'holdings', { symbol: '0050.TW', name: '0050', shares, avgCost: 80, currency: 'TWD' });
+  return l;
+}
+const sellPrices = { quotes: { '0050.TW': { price: 100, currency: 'TWD' } }, fx: { USD: 30 } };
+
+test('sell plan covers the gap just in time and works back to the order day', () => {
+  const r = sellPlan(sellLedger(1000), sellPrices, '2026-12-01', { days: 40 });
+  assert.equal(r.tranches.length, 1);
+  const t = r.tranches[0];
+  assert.equal(t.needBy, '2026-12-28');
+  assert.ok(t.orderBy < t.needBy && !t.late);
+  assert.ok(t.net >= t.need - 1);
+  assert.equal(t.orders[0].symbol, '0050.TW');
+  assert.equal(t.orders[0].shares % 10, 0);
+  assert.ok(t.orders[0].limit < 100 && t.orders[0].limit >= 98.9);
+});
+
+test('sell plan reports what the holdings cannot cover and flags late orders', () => {
+  const r = sellPlan(sellLedger(10), sellPrices, '2026-12-01', { days: 40 });
+  assert.ok(r.short > 0);
+  assert.equal(r.remaining[0].shares, 0);
+  const late = sellPlan(sellLedger(1000), sellPrices, '2026-12-27', { days: 10 });
+  assert.ok(late.tranches[0].late);
+  assert.equal(late.tranches[0].orderBy, '2026-12-27');
+});
+
+test('sell plan needs nothing when cash is enough', () => {
+  const l = sellLedger(1000);
+  upsert(l, 'accounts', { name: '另一個', type: 'bank', balance: 100000, currency: 'TWD' });
+  assert.equal(sellPlan(l, sellPrices, '2026-12-01', { days: 40 }).tranches.length, 0);
+});
+
+test('tick size follows the exchange rules', () => {
+  assert.equal(tickSize(92, true), 0.05);
+  assert.equal(tickSize(30, true), 0.01);
+  assert.equal(tickSize(92, false), 0.1);
 });

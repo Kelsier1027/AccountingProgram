@@ -368,3 +368,10 @@ td.neg-strong { color: var(--crit-text); font-weight: 600; }
 .sched-item .num.inc { color: var(--ok-text); }
 .sched-kind { white-space: nowrap; }
 .sched-item > span:first-child { min-width: 0; }
+
+/* 賣股策略 */
+.sell-tranche { border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+.sell-tranche h3 { margin: 0 0 6px; font-size: 1rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sell-tranche details { margin-top: 8px; }
+.sell-tranche ol { margin: 6px 0 0; padding-left: 1.3em; }
+.sell-tranche td.r { white-space: nowrap; }

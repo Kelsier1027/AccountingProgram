@@ -18,7 +18,7 @@ export const FORECAST_DEFAULTS = {
 
 const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 /** n business days before a date (weekends only; holidays not known). */
-function businessDaysBefore(date, n) {
+export function businessDaysBefore(date, n) {
   let d = date;
   while (n > 0) {
     d = addDays(d, -1);
