@@ -617,7 +617,7 @@ test('pending authorisations are confirmed by the posted charge, not added twice
   assert.equal(importBankStatement(l, { bankId: r1.issuerId, txs: layoutToTransactions(LAYOUT_PENDING, { cards: live(l.cards) }).txs }).added, 0);
 });
 
-import { installmentOf, cleanMerchant } from '../app/js/core/importers.js';
+import { installmentOf, installmentShop, cleanMerchant } from '../app/js/core/importers.js';
 
 test('installments: flagged, kept on the card bill, not counted as spending or matched', () => {
   assert.deepEqual(installmentOf('網路家庭分期０１－１０'), { no: 1, of: 10 });
@@ -1205,4 +1205,17 @@ test('e-wallet balances stay out of spendable cash but count toward net worth', 
   upsert(l, 'accounts', { name: '票證', type: 'ewallet', balance: 500, currency: 'TWD' });
   assert.equal(liquidCash(l, {}).total, 1000);
   assert.equal(totals(l, {}).accounts, 1500);
+});
+
+test('installments: bank-style "分期-商店 01/06" rows are flagged and linked to their plan', () => {
+  assert.deepEqual(installmentOf('分期-範例商店股份有限公司 01/06'), { no: 1, of: 6 });
+  assert.deepEqual(installmentOf('分期-範例商店股份有限公司 05/06'), { no: 5, of: 6 });
+  assert.equal(installmentOf('一般消費 12/31 活動'), null);
+  assert.equal(installmentShop('分期-範例商店股份有限公司 01/06'), installmentShop('範例商店股份有限公司'));
+  const l = emptyLedger();
+  const bank = ensureIssuer(l, '範例銀行');
+  const loan = upsert(l, 'loans', { name: '範例商店分期', kind: 'installment', shop: '範例商店', issuerId: bank.id, principal: 6000, periods: 6, monthlyPayment: 1000, payments: [] });
+  const rows = [{ date: '2027-01-04', amount: 1000, type: 'expense', source: 'card', merchant: '分期-範例商店股份有限公司 02/06', issuerId: bank.id, installment: installmentOf('分期-範例商店股份有限公司 02/06') }];
+  assert.equal(linkInstallments(l, rows), 1);
+  assert.equal(rows[0].installment.loanId, loan.id);
 });
