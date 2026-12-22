@@ -24,6 +24,7 @@
 //       匯入分帳 App 的帳期 CSV：對到帳本的付款就掛上分帳（只算自己的份），對方代付與找不到的另外記錄，還款沖銷欠款
 //   node tools/ledger.mjs forecast [--months 12] [--scenario conservative|expected]
 //       資金缺口預警：逐月現金流、何時開始不夠、最多缺多少，以及賣股票／借貸／其他方式的試算
+//   node tools/ledger.mjs sell-plan [--scenario conservative|expected] [--days N]   賣股策略：何時賣什麼、幾股、怎麼賣
 //   node tools/ledger.mjs schedule [--days N | --year]   備款時程：哪天前要備多少錢、繳哪些款項（預設 60 天）
 //   node tools/ledger.mjs list <collection>
 //   node tools/ledger.mjs encrypt | decrypt        (passphrase from LEDGER_PASSPHRASE)
@@ -39,6 +40,7 @@ import { parseEInvoice, importInvoices, parseCsv, cardRowsToTransactions, findHe
 import { investmentPlan } from '../app/js/core/plan.js';
 import { cashForecast } from '../app/js/core/forecast.js';
 import { paymentSchedule, yearEnd } from '../app/js/core/schedule.js';
+import { sellPlan } from '../app/js/core/sellplan.js';
 import { importPayslips } from '../app/js/core/payslip.js';
 import { parseSplitCsv, importSplits } from '../app/js/core/split.js';
 import { splitBalances } from '../app/js/core/calc.js';
@@ -409,6 +411,23 @@ try {
       } else console.log(`不會出現資金缺口；最低點 ${f.low.date} ${formatMoney(f.low.balance)}`);
       console.log('\n月份      月初      收入   固定與卡費   日常支出      月底    當月最低');
       for (const m of f.months) console.log(`${m.month} ${fm(m.opening)} ${fm(m.income)} ${fm(-m.out)} ${fm(-m.living)} ${fm(m.closing)} ${fm(m.low)}`);
+      break;
+    }
+    case 'sell-plan': {
+      const today = ymd();
+      const r = sellPlan(ledger, prices, today, { scenario: flags.scenario === 'conservative' ? 'conservative' : 'expected', ...(flags.days ? { days: Number(flags.days) } : {}) });
+      console.log(`賣股策略 ${r.today} ～ ${r.until}｜情境：${r.scenario === 'expected' ? '預期（含預估獎金）' : '保守（只算確定的）'}｜可動用存款 ${formatMoney(r.cash.total)}`);
+      if (!r.tranches.length) console.log('✓ 期間內不需要賣股');
+      r.tranches.forEach((t, k) => {
+        console.log(`\n第 ${k + 1} 批｜${t.orderBy} 前下單${t.late ? '（已來不及，今天就要下）' : ''}｜${t.needBy} 前要有錢｜要補 ${formatMoney(t.need)}，涵蓋到 ${t.coverUntil}`);
+        for (const c of t.causes) console.log(`  對應：${c.date} ${c.label} ${formatMoney(c.amount)}`);
+        for (const o of t.orders) console.log(`  賣 ${o.name} ${o.shares} 股，參考價 ${o.price}，限價不低於 ${o.limit}，約得 ${formatMoney(o.net)}（費用 ${formatMoney(o.cost)}，已實現損益 ${formatMoney(o.realized)}）`);
+        if (t.short) console.log(`  ⚠ 持股不夠，還差 ${formatMoney(t.short)}`);
+      });
+      if (r.truncated) console.log('\n（批次太多，只列出前幾批）');
+      const kinds = new Set(r.tranches.flatMap((t) => t.orders.map((o) => o.market)));
+      for (const m of kinds) console.log(`\n怎麼賣（${m === 'tw' ? '台股' : '美股'}）：${r.steps[m].map((x, i) => `${i + 1}. ${x}`).join('　')}`);
+      console.log(`\n合計賣出約 ${formatMoney(r.totalNet)}；賣後持股：${r.remaining.map((x) => `${x.name} ${x.shares}`).join('、')}`);
       break;
     }
     case 'schedule': {
