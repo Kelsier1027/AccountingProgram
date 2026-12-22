@@ -5,7 +5,7 @@ import { totals, effectiveTransactions, monthSummary, billStatus, cardOutstandin
 import { findMatches, applyLink, unlink, autoMatch } from '../app/js/core/match.js';
 import { parseEInvoice, importInvoices, parseCsv, cardRowsToTransactions, importCardTransactions, guessCategory } from '../app/js/core/importers.js';
 import { liquidCash, scheduledFlows } from '../app/js/core/plan.js';
-import { sellPlan, tickSize } from '../app/js/core/sellplan.js';
+import { sellPlan, sellReminders, tickSize } from '../app/js/core/sellplan.js';
 import { mergeLedgers } from '../app/js/core/merge.js';
 import { encryptJson, decryptJson, utf8ToB64, b64ToUtf8 } from '../app/js/core/crypto.js';
 import { parseDate, nameSimilarity } from '../app/js/core/util.js';
@@ -1229,4 +1229,16 @@ test('sell plan splits what is certain from estimates and buffer', () => {
   assert.ok(Math.abs(t.parts.extra - (t.net - 15000)) < 1);
   assert.ok(t.parts.extra >= 3000 - 1); // at least the buffer
   assert.equal(r.parts.certain, t.parts.certain);
+});
+
+test('sell reminders show only orders due soon, and flag a late one', () => {
+  const plan = sellPlan(sellLedger(1000), sellPrices, '2026-12-01', { days: 40 });
+  const t = plan.tranches[0];
+  assert.equal(sellReminders(plan, '2026-12-01', 3).length, 0); // order day is days away
+  const near = sellReminders(plan, t.orderBy, 3);
+  assert.equal(near.length, 1);
+  assert.match(near[0].text, /0050/);
+  assert.equal(near[0].level, 'critical');
+  const late = sellPlan(sellLedger(1000), sellPrices, '2026-12-27', { days: 10 });
+  assert.match(sellReminders(late, '2026-12-27')[0].text, /今天就要下單/);
 });
