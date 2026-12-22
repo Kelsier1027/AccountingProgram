@@ -45,6 +45,18 @@ function rowHtml(r, today) {
 }
 
 const SCENARIOS = [['expected', '含預估獎金'], ['conservative', '只算確定的']];
+const row = (label, v, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="r">${esc(formatMoney(v))}</td></tr>`;
+// where the money goes: certain payments, estimates, income, what is on hand
+function partsTable(p, one) {
+  const est = p.living + p.estOther;
+  return `<div class="tbl-wrap"><table class="tbl"><tbody>
+    ${one ? row('期初可動用', p.start) : row('目前可動用存款', p.cash)}
+    ${row('確定款項（帳單、已出帳卡費、分期）', -p.known)}
+    ${row('預估日常支出（含未出帳刷卡估計）', -est, 'muted')}
+    ${p.income ? row(p.incomeEst ? '期間入帳（含預估獎金 ' + formatMoney(p.incomeEst) + '）' : '期間入帳', p.income) : ''}
+    ${one ? row('預留緩衝', p.buffer) : ''}
+  </tbody></table></div>`;
+}
 const num = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
 function sellHtml(plan, today) {
@@ -68,9 +80,11 @@ function sellHtml(plan, today) {
         <span class="tag">${md(t.needBy)} 前要有錢</span></h3>
       ${t.late ? '<p class="notice small">時間已經很趕，建議今天就下單。</p>' : ''}
       <p class="small">要補 ${esc(formatMoney(t.need))}，涵蓋到 ${md(t.coverUntil)}；對應：${t.causes.map((c) => `${md(c.date)} ${esc(c.label)} ${esc(formatMoney(-c.amount))}`).join('、')}</p>
+      <p class="small sell-split">確定款項單獨要補 <strong>${esc(formatMoney(t.parts.certain))}</strong>；預估日常支出與緩衝多備 <strong>${esc(formatMoney(t.parts.extra))}</strong></p>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>賣什麼</th><th class="r">賣幾股</th><th class="r">價格</th><th class="r">下單方式</th><th class="r">扣費後約得</th></tr></thead>
         <tbody>${t.orders.map(order).join('')}</tbody></table></div>
       ${t.short ? `<p class="notice small">持股不夠，這批還差 ${esc(formatMoney(t.short))}。</p>` : ''}
+      <details class="small"><summary>錢怎麼算</summary>${partsTable(t.parts, true)}</details>
       <details class="small"><summary>怎麼賣</summary><ol>${kinds.flatMap((m) => [`<li class="muted">${m === 'tw' ? '台股' : '美股'}</li>`, ...plan.steps[m].map((x) => `<li>${esc(x)}</li>`)]).join('')}</ol>
         <p class="muted">若價格跌 10%，同樣的錢要賣：${down}。</p></details>
     </div>`;
@@ -78,6 +92,13 @@ function sellHtml(plan, today) {
   return `<section class="block">
     <div class="block-head"><h2>賣股策略</h2>${seg}</div>
     <p>到 ${md(plan.until)} 為止要分 ${plan.tranches.length} 批賣股，合計約得 ${esc(formatMoney(plan.totalNet))}；賣完剩 ${plan.remaining.map((r) => `${esc(r.name)} ${esc(num(r.shares))} 股`).join('、')}。</p>
+    <div class="sell-sum">
+      <div><small class="muted">賣出合計</small><strong>${esc(formatMoney(plan.totalNet))}</strong></div>
+      <div><small class="muted">確定款項單獨要補</small><strong>${esc(formatMoney(plan.parts.certain))}</strong></div>
+      <div><small class="muted">預估日常支出與緩衝多備</small><strong>${esc(formatMoney(plan.parts.extra))}</strong></div>
+    </div>
+    <details class="small"><summary>期間內的錢怎麼算</summary>${partsTable(plan.parts, false)}
+      <p class="muted">確定款項是帳單、已出帳卡費和分期等已知的繳款；預估日常支出是依過去花費推算（含還沒出帳的刷卡），實際可能多也可能少，多備的部分賣不賣由您決定。</p></details>
     ${plan.short ? `<p class="notice small">持股全部賣完仍差 ${esc(formatMoney(plan.short))}。</p>` : ''}
     ${plan.tranches.map(card).join('')}
     <p class="muted small">在需要用錢的最後一刻才賣，錢能多留在市場；各批時間已預留交割和轉帳的營業日（不含國定假日，請再提早一天確認）。

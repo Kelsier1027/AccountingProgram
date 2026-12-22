@@ -375,3 +375,8 @@ td.neg-strong { color: var(--crit-text); font-weight: 600; }
 .sell-tranche details { margin-top: 8px; }
 .sell-tranche ol { margin: 6px 0 0; padding-left: 1.3em; }
 .sell-tranche td.r { white-space: nowrap; }
+
+.sell-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
+.sell-sum > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, #d9ddd8); border-radius: 8px; }
+.sell-sum strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.sell-split strong { font-variant-numeric: tabular-nums; }

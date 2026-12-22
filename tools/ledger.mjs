@@ -420,6 +420,7 @@ try {
       if (!r.tranches.length) console.log('✓ 期間內不需要賣股');
       r.tranches.forEach((t, k) => {
         console.log(`\n第 ${k + 1} 批｜${t.orderBy} 前下單${t.late ? '（已來不及，今天就要下）' : ''}｜${t.needBy} 前要有錢｜要補 ${formatMoney(t.need)}，涵蓋到 ${t.coverUntil}`);
+        console.log(`  確定款項單獨要補 ${formatMoney(t.parts.certain)}；預估日常支出與緩衝多備 ${formatMoney(t.parts.extra)}`);
         for (const c of t.causes) console.log(`  對應：${c.date} ${c.label} ${formatMoney(c.amount)}`);
         for (const o of t.orders) console.log(`  賣 ${o.name} ${o.shares} 股，參考價 ${o.price}，限價不低於 ${o.limit}，約得 ${formatMoney(o.net)}（費用 ${formatMoney(o.cost)}，已實現損益 ${formatMoney(o.realized)}）`);
         if (t.short) console.log(`  ⚠ 持股不夠，還差 ${formatMoney(t.short)}`);
@@ -427,6 +428,11 @@ try {
       if (r.truncated) console.log('\n（批次太多，只列出前幾批）');
       const kinds = new Set(r.tranches.flatMap((t) => t.orders.map((o) => o.market)));
       for (const m of kinds) console.log(`\n怎麼賣（${m === 'tw' ? '台股' : '美股'}）：${r.steps[m].map((x, i) => `${i + 1}. ${x}`).join('　')}`);
+      if (r.parts) {
+        const q = r.parts;
+        console.log(`\n期間內：確定款項 ${formatMoney(q.known)}｜預估日常支出（含未出帳刷卡估計）${formatMoney(q.living + q.estOther)}｜入帳 ${formatMoney(q.income)}｜目前可動用 ${formatMoney(q.cash)}`);
+        console.log(`賣出 ${formatMoney(r.totalNet)}＝確定款項單獨要補 ${formatMoney(q.certain)}＋預估日常支出與緩衝多備 ${formatMoney(q.extra)}`);
+      }
       console.log(`\n合計賣出約 ${formatMoney(r.totalNet)}；賣後持股：${r.remaining.map((x) => `${x.name} ${x.shares}`).join('、')}`);
       break;
     }
