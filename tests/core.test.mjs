@@ -1198,3 +1198,11 @@ test('tick size follows the exchange rules', () => {
   assert.equal(tickSize(30, true), 0.01);
   assert.equal(tickSize(92, false), 0.1);
 });
+
+test('e-wallet balances stay out of spendable cash but count toward net worth', () => {
+  const l = emptyLedger();
+  upsert(l, 'accounts', { name: '銀行', type: 'bank', balance: 1000, currency: 'TWD' });
+  upsert(l, 'accounts', { name: '票證', type: 'ewallet', balance: 500, currency: 'TWD' });
+  assert.equal(liquidCash(l, {}).total, 1000);
+  assert.equal(totals(l, {}).accounts, 1500);
+});
