@@ -1219,3 +1219,14 @@ test('installments: bank-style "分期-商店 01/06" rows are flagged and linked
   assert.equal(linkInstallments(l, rows), 1);
   assert.equal(rows[0].installment.loanId, loan.id);
 });
+
+test('sell plan splits what is certain from estimates and buffer', () => {
+  const r = sellPlan(sellLedger(1000), sellPrices, '2026-12-01', { days: 40 });
+  const t = r.tranches[0];
+  assert.equal(t.parts.known, 20000);
+  assert.equal(t.parts.certain, 15000); // 20,000 rent - 5,000 on hand
+  assert.equal(t.parts.living, 0);
+  assert.ok(Math.abs(t.parts.extra - (t.net - 15000)) < 1);
+  assert.ok(t.parts.extra >= 3000 - 1); // at least the buffer
+  assert.equal(r.parts.certain, t.parts.certain);
+});

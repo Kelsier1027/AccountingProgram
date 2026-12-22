@@ -73,6 +73,45 @@ function sellOrder(h, v, need, cfg, fee) {
 }
 
 /**
+ * Where the money for a tranche goes, over the days it covers. Certain items are bills, billed card
+ * statements and known income; estimates are day-to-day living, card charges not billed yet and
+ * planned items. `certain` is what the certain items alone would need, so `extra` (sold - certain)
+ * is what the estimates, the buffer and the rounding of whole shares add on top.
+ */
+function breakdown(window, startBal, buffer, need, net) {
+  const flows = window.flatMap((d) => d.flows);
+  const guess = (f) => f.estimated || f.planned;
+  const out = flows.filter((f) => f.amount < 0);
+  const inc = flows.filter((f) => f.amount > 0);
+  let cum = 0;
+  let minCum = 0;
+  for (const d of window) {
+    cum += sum(d.flows.filter((f) => !guess(f)), (f) => f.amount);
+    if (cum < minCum) minCum = cum;
+  }
+  const certain = Math.max(0, round2(-(startBal + minCum)));
+  return {
+    start: round2(startBal),
+    known: round2(-sum(out.filter((f) => !guess(f)), (f) => f.amount)),
+    living: round2(sum(window, (d) => d.living)),
+    estOther: round2(-sum(out.filter(guess), (f) => f.amount)),
+    income: round2(sum(inc, (f) => f.amount)),
+    incomeEst: round2(sum(inc.filter(guess), (f) => f.amount)),
+    buffer, need, certain, extra: round2(net - certain),
+  };
+}
+
+/** The same figures for the whole plan. */
+function totalParts(tranches, cash) {
+  if (!tranches.length) return null;
+  const add = (k) => round2(sum(tranches, (t) => t.parts[k]));
+  return {
+    cash: round2(cash), known: add('known'), living: add('living'), estOther: add('estOther'),
+    income: add('income'), incomeEst: add('incomeEst'), certain: add('certain'), extra: add('extra'),
+  };
+}
+
+/**
  * The sell plan.
  *   tranches: in date order — needBy (the day the money has to be in the account), orderBy (the
  *             last day to place the orders), late (that day has already passed), need (what the
@@ -99,6 +138,8 @@ export function sellPlan(ledger, prices, today = ymd(), options = {}) {
 
   const tranches = [];
   let boost = 0;
+  let prevLow = -1; // the window of a tranche starts after the previous one's lowest day
+  let startBal = sim.cash.total;
   let short = 0;
   let truncated = false;
   for (let i = 0; i < days.length; i++) {
@@ -109,8 +150,9 @@ export function sellPlan(ledger, prices, today = ymd(), options = {}) {
     while (end < days.length && end < i + 45 && !days[end].flows.some((f) => f.amount > 0)) end++;
     let low = Infinity;
     let lowDate = days[i].date;
+    let lowIdx = i;
     for (let k = i; k < Math.min(end, days.length); k++) {
-      if (days[k].balance + boost < low) { low = days[k].balance + boost; lowDate = days[k].date; }
+      if (days[k].balance + boost < low) { low = days[k].balance + boost; lowDate = days[k].date; lowIdx = k; }
     }
     const need = round2(cfg.buffer - low);
     const orders = [];
@@ -124,6 +166,9 @@ export function sellPlan(ledger, prices, today = ymd(), options = {}) {
       rest = round2(rest - o.net);
     }
     const net = round2(sum(orders, (o) => o.net));
+    const parts = breakdown(days.slice(prevLow + 1, Math.min(end, days.length)), startBal, cfg.buffer, need, net);
+    prevLow = lowIdx;
+    startBal = round2(low + net);
     if (rest > 0.5) short = round2(short + rest);
     const needBy = payDate(days[i].date); // a payment on a weekend is made the Friday before
     const lag = Math.max(...orders.map((o) => cfg.settleDays[o.market] + cfg.transferDays + cfg.marginDays), cfg.settleDays.tw + cfg.transferDays + cfg.marginDays);
@@ -132,7 +177,7 @@ export function sellPlan(ledger, prices, today = ymd(), options = {}) {
       .sort((a, b) => a.date.localeCompare(b.date)).map((f) => ({ date: f.date, label: f.label, amount: f.amount }));
     tranches.push({
       needBy, orderBy: orderByRaw < today ? today : orderByRaw, late: orderByRaw < today, lowDate, coverUntil: days[Math.min(end, days.length - 1)].date,
-      need, net, short: rest > 0.5 ? rest : 0, causes, orders,
+      need, net, short: rest > 0.5 ? rest : 0, parts, causes, orders,
       // if prices fall 10% this many shares are needed instead
       ifDown10: orders.map((o) => ({ symbol: o.symbol, shares: o.market === 'tw' ? Math.ceil(o.shares / 0.9) : round2(o.shares / 0.9) })),
     });
@@ -141,7 +186,7 @@ export function sellPlan(ledger, prices, today = ymd(), options = {}) {
   }
 
   return {
-    today, until: sim.until, scenario, cfg, cash: sim.cash, tranches, short, truncated,
+    today, until: sim.until, scenario, cfg, cash: sim.cash, tranches, short, truncated, parts: totalParts(tranches, sim.cash.total),
     totalNet: round2(sum(tranches, (t) => t.net)),
     remaining: pool.map((p) => ({ symbol: p.h.symbol, name: p.h.name || p.h.symbol, shares: p.h.left, sold: round2(Number(p.h.shares) - p.h.left) })),
     steps: cfg.steps,
