@@ -1154,3 +1154,11 @@ test('a bill paid from a notMine account stays out of the schedule', () => {
   assert.ok(names.some((n) => n.includes('房租')));
   assert.ok(!names.some((n) => n.includes('學貸利息')));
 });
+
+test('e-wallet balances stay out of spendable cash but count toward net worth', () => {
+  const l = emptyLedger();
+  upsert(l, 'accounts', { name: '銀行', type: 'bank', balance: 1000, currency: 'TWD' });
+  upsert(l, 'accounts', { name: '票證', type: 'ewallet', balance: 500, currency: 'TWD' });
+  assert.equal(liquidCash(l, {}).total, 1000);
+  assert.equal(totals(l, {}).accounts, 1500);
+});

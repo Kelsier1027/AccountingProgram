@@ -11,7 +11,7 @@ import { round2, sum, ymd, ym, addMonths, daysBetween } from './util.js';
 export const PLAN_DEFAULTS = { horizonDays: 60, reserveMonths: 1, livingMonthly: null, oneOffThreshold: 5000, includeIncome: true };
 // spending on a card is paid when its bill is due: on average about this many days later
 const CARD_LAG_DAYS = 35;
-const CASH_TYPES = new Set(['bank', 'cash', 'ewallet']);
+const CASH_TYPES = new Set(['bank', 'cash']); // e-wallet / stored-value cards still count toward net worth but not spendable cash
 const CYCLE = { monthly: 1, bimonthly: 2, quarterly: 3, yearly: 12 };
 
 const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -32,7 +32,7 @@ export function outsideBills(ledger) {
   return new Set(live(ledger.bills).filter((b) => b.payFromAccountId && out.has(b.payFromAccountId)).map((b) => b.id));
 }
 
-/** Money we can spend now: bank, cash and e-wallet balances (securities cash, other assets and accounts flagged notMine excluded). */
+/** Money we can spend now: bank and cash balances (e-wallets and stored-value cards, securities cash, other assets and accounts flagged notMine excluded). */
 export function liquidCash(ledger, prices) {
   const accounts = live(ledger.accounts).filter((a) => !a.notMine && CASH_TYPES.has(a.type || 'bank'));
   return {
