@@ -292,6 +292,9 @@ export function installmentOf(desc) {
   if (!/分期/.test(t)) return null;
   const m = t.match(/分期\s*(\d{1,2})\s*-\s*(\d{1,2})/);
   if (m) return { no: Number(m[1]), of: Number(m[2]) };
+  // 部分銀行："分期-某商店 01/06"（商店在後、期別在最後）
+  const sl = t.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*$/);
+  if (sl && Number(sl[1]) <= Number(sl[2])) return { no: Number(sl[1]), of: Number(sl[2]) };
   if (/全退|取消|退回/.test(t)) return { cancelled: true };
   const n = t.match(/分期\D*(\d{1,2})\s*期/);
   return n ? { no: Number(n[1]) } : { no: null };
@@ -586,7 +589,12 @@ export function applyStatementMeta(ledger, issuerId, meta, txIds = []) {
 }
 
 /** Shop part of an installment row: "網路家庭分期０１－１０" → "網路家庭". */
-export const installmentShop = (merchant) => normalizeName(String(merchant || '').split('分期')[0]);
+export const installmentShop = (merchant) => {
+  const m = toHalf(String(merchant || '')).replace(/[－—–]/g, '-');
+  // "分期-某商店 01/06": the shop follows the word 分期
+  if (/^\s*分期\s*-/.test(m)) return normalizeName(m.replace(/^\s*分期\s*-\s*/, '').replace(/\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/, ''));
+  return normalizeName(m.split('分期')[0]);
+};
 
 /**
  * Point installment rows at their plan (a loan of kind "installment"): same bank, same number
@@ -647,7 +655,7 @@ export function suggestInstallmentPlan(ledger, t) {
   const item = inv?.items?.find((i) => i.amount > 0)?.name;
   return {
     shop: String(t.merchant || '').split('分期')[0].trim() || shop,
-    name: `${String(t.merchant || '').split('分期')[0].trim()}分期${item ? `（${item.slice(0, 16)}）` : ''}`,
+    name: `${String(t.merchant || '').split('分期')[0].trim() || shop}分期${item ? `（${item.slice(0, 16)}）` : ''}`,
     issuerId: txBank(ledger, t), cardId: t.cardId, periods: of,
     principal: inv ? inv.amount : estimate, fromInvoice: !!inv, invoiceTxId: inv?.id,
     purchaseDate: inv?.date || t.date,
