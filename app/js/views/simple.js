@@ -36,6 +36,7 @@ const accFields = [
   { key: 'type', label: '類型', type: 'select', options: opts(LABELS.accountType) },
   { key: 'currency', label: '幣別', type: 'select', options: CUR },
   { key: 'balance', label: '目前餘額', type: 'number', required: true },
+  { key: 'notMine', label: '不計入我的資產（代管、專款專用等，不算淨值與可動用現金）', type: 'checkbox', wide: true },
   { key: 'note', label: '備註', type: 'textarea', wide: true },
 ];
 const assetFields = [
@@ -55,9 +56,9 @@ export function renderAccounts(root) {
   <section class="block">
     <div class="block-head"><h2>存款與現金</h2><button class="btn primary sm" id="a-add">新增帳戶</button></div>
     ${acc.length ? `<ul class="rows">${acc.map((a) => `<li class="row" data-accounts="${a.id}" tabindex="0">
-      <div class="row-main"><span class="row-title">${esc(a.name)}</span><span class="row-sub">${esc(LABELS.accountType[a.type] || '')}${a.note ? ` · ${esc(a.note)}` : ''}</span></div>
+      <div class="row-main"><span class="row-title">${esc(a.name)}</span><span class="row-sub">${esc(LABELS.accountType[a.type] || '')}${a.notMine ? ' · 不計入資產' : ''}${a.note ? ` · ${esc(a.note)}` : ''}</span></div>
       <span class="row-amt">${money(a.balance, { currency: a.currency || 'TWD' })}${fx(a.balance, a.currency)}</span></li>`).join('')}</ul>
-      <p class="r">合計 ${money(sum(acc, (a) => toBase(a.balance, a.currency, P)))}</p>` : emptyState('新增你的銀行帳戶、現金與電子支付餘額。')}
+      <p class="r">合計 ${money(sum(acc.filter((a) => !a.notMine), (a) => toBase(a.balance, a.currency, P)))}</p>` : emptyState('新增你的銀行帳戶、現金與電子支付餘額。')}
   </section>
   <section class="block">
     <div class="block-head"><h2>其他資產</h2><button class="btn ghost sm" id="o-add">新增資產</button></div>

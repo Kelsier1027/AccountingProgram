@@ -172,7 +172,7 @@ const LONG_TERM_KINDS = new Set(['student', 'credit', 'mortgage', 'car']);
 export const loanTerm = (loan) => loan.term || (LONG_TERM_KINDS.has(loan.kind) ? 'long' : 'short');
 
 export function totals(ledger, prices) {
-  const accounts = sum(live(ledger.accounts), (a) => toBase(a.balance, a.currency, prices));
+  const accounts = sum(live(ledger.accounts).filter((a) => !a.notMine), (a) => toBase(a.balance, a.currency, prices));
   const otherAssets = sum(live(ledger.assets), (a) => toBase(a.value, a.currency, prices));
   const holdingVals = live(ledger.holdings).map((h) => valueHolding(h, prices));
   const stocks = sum(holdingVals, (v) => v.valueBase);
