@@ -1,6 +1,7 @@
 import { store } from '../store.js';
 import { cashForecast } from '../core/forecast.js';
 import { paymentAlert } from '../core/schedule.js';
+import { sellPlan, sellReminders } from '../core/sellplan.js';
 import { totals, monthSummary, billStatus, snapshotOf, issuerUsage, statementIssuerId, isIncomeItem, isPayable, incomeStatus } from '../core/calc.js';
 import { live } from '../core/model.js';
 import { findMatches } from '../core/match.js';
@@ -36,6 +37,7 @@ export function renderOverview(root) {
     const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
     todo.push({ level: pay.days <= 7 ? 'critical' : 'warning', text: `${md(pay.start)} 前需備款約 ${formatMoney(Math.ceil(pay.amount / 100) * 100)} 元（${pay.days <= 0 ? '今天' : `${pay.days} 天後`}）`, href: '#/schedule' });
   }
+  for (const r of sellReminders(sellPlan(L, P, today, { scenario: 'expected' }), today)) todo.push({ ...r, href: '#/schedule' });
   for (const b of live(L.bills).filter(isPayable)) {
     const s = billStatus(b, today);
     const what = `${b.name}（${Number(s.period.slice(5))} 月）${formatMoney(b.amount)}`;

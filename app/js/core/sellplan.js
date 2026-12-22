@@ -192,3 +192,20 @@ export function sellPlan(ledger, prices, today = ymd(), options = {}) {
     steps: cfg.steps,
   };
 }
+
+const WEEKDAY = '日一二三四五六';
+const mdw = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}（週${WEEKDAY[new Date(`${d}T00:00:00Z`).getUTCDay()]}）`;
+
+/**
+ * Overview reminders for sell orders that have to be placed soon (computed from the plan each time,
+ * so they follow prices and spending instead of going stale).
+ */
+export function sellReminders(plan, today, withinDays = 7) {
+  const left = (d) => Math.round((Date.parse(d) - Date.parse(today)) / 86400000);
+  return plan.tranches.filter((t) => left(t.orderBy) <= withinDays).map((t) => {
+    const days = left(t.orderBy);
+    const what = t.orders.map((o) => `${o.name} ${o.shares} 股（限價不低於 ${o.limit}）`).join('、');
+    const when = t.late || days <= 0 ? '今天就要下單' : `${mdw(t.orderBy)}前下單`;
+    return { level: t.late || days <= 2 ? 'critical' : 'warning', text: `賣股：${when}，${what}，約得 ${Math.round(t.net).toLocaleString('en-US')}，${mdw(t.needBy)}前要有錢` };
+  });
+}
