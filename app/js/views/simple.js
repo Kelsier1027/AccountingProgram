@@ -82,6 +82,7 @@ const billFields = [
   { key: 'dueMonthOffset', label: '繳費月份', type: 'select', options: [['0', '當期月份'], ['-1', '前一個月（例：12 月房租 11 月底前繳）']] },
   { key: 'dueDay', label: '繳費日', type: 'number', step: 1, hint: '超過該月天數時以月底計算；填 31 代表每月最後一天（2 月為 28 或 29 日）。' },
   { key: 'payTo', label: '繳給誰' },
+  { key: 'payFromAccountId', label: '固定從哪個帳戶扣', type: 'select', options: () => accountOptions(), hint: '選「不計入資產」的專款帳戶時，備款時程不會佔用一般現金。' },
   { key: 'note', label: '備註', type: 'textarea', wide: true },
 ];
 const STATE = { paid: ['ok', '已繳'], due: ['warn', '本期未繳'], overdue: ['crit', '已逾期'], upcoming: ['', '尚未到期'] };

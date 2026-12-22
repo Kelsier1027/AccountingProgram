@@ -26,6 +26,12 @@ function nextDay(from, day) {
   return here >= from ? here : clampDay(addMonths(ym(from), 1), day);
 }
 
+/** Bills paid from an account flagged notMine (e.g. 學貸利息 from a dedicated account): they never draw on spendable cash. */
+export function outsideBills(ledger) {
+  const out = new Set(live(ledger.accounts).filter((a) => a.notMine).map((a) => a.id));
+  return new Set(live(ledger.bills).filter((b) => b.payFromAccountId && out.has(b.payFromAccountId)).map((b) => b.id));
+}
+
 /** Money we can spend now: bank, cash and e-wallet balances (securities cash, other assets and accounts flagged notMine excluded). */
 export function liquidCash(ledger, prices) {
   const accounts = live(ledger.accounts).filter((a) => !a.notMine && CASH_TYPES.has(a.type || 'bank'));
@@ -104,7 +110,8 @@ export function scheduledFlows(ledger, today, until, { includeIncome = true } = 
   }
 
   // recurring bills (rent, utilities, interest) and fixed income (salary)
-  for (const b of live(ledger.bills).filter((x) => !isPlannedItem(x))) {
+  const outside = outsideBills(ledger);
+  for (const b of live(ledger.bills).filter((x) => !isPlannedItem(x) && !outside.has(x.id))) {
     const income = isIncomeItem(b);
     if (income && !includeIncome) continue;
     const step = CYCLE[b.cycle] || 1;
@@ -180,7 +187,8 @@ export function investmentPlan(ledger, prices, today = ymd(), options = {}) {
   const timeline = days.map(({ date, balance }) => ({ date, balance }));
 
   // a month of fixed outflows (bills, loans, installments) plus day-to-day spending
-  const monthlyFixed = round2(sum(live(ledger.bills).filter(isPayable), (b) => Number(b.amount) / (CYCLE[b.cycle] || 12))
+  const outsideIds = outsideBills(ledger);
+  const monthlyFixed = round2(sum(live(ledger.bills).filter((b) => isPayable(b) && !outsideIds.has(b.id)), (b) => Number(b.amount) / (CYCLE[b.cycle] || 12))
     + sum(live(ledger.loans).filter((l) => l.kind === 'installment' && loanBalance(ledger, l) > 0), (l) => Number(l.monthlyPayment) || 0)
     + sum(live(ledger.loans).filter((l) => l.kind !== 'installment' && !live(ledger.bills).some((b) => b.loanId === l.id)), (l) => Number(l.monthlyPayment) || 0));
   const monthlyOut = round2(monthlyFixed + livingMonthly);
