@@ -49,7 +49,7 @@
 - 分帳 `split = { with, paid, mine }`：收支只算 `mine`，差額是對方欠款（`splitBalances()`）。
 - `bills[]` 有三種：待繳（無 `kind`）、每月固定收入（`kind: "income"`）、預計收支（`kind: "forecast"`）。
 - 淨值只扣短期負債；學貸等長期負債另列（`netWorthAll`）。
-- 帳戶標記 `notMine: true`（代管、專款專用）不計入淨值與可動用現金。
+- 帳戶標記 `notMine: true`（代管、專款專用）不計入淨值與可動用現金。待繳項目的 `payFromAccountId` 指向此類帳戶時，備款時程不列該筆。
 
 ## 薪資文件
 
