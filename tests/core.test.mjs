@@ -4,6 +4,7 @@ import { emptyLedger, upsert, remove, live, symbolsOf } from '../app/js/core/mod
 import { totals, effectiveTransactions, monthSummary, billStatus, cardOutstanding, valueHolding } from '../app/js/core/calc.js';
 import { findMatches, applyLink, unlink, autoMatch } from '../app/js/core/match.js';
 import { parseEInvoice, importInvoices, parseCsv, cardRowsToTransactions, importCardTransactions, guessCategory } from '../app/js/core/importers.js';
+import { liquidCash } from '../app/js/core/plan.js';
 import { mergeLedgers } from '../app/js/core/merge.js';
 import { encryptJson, decryptJson, utf8ToB64, b64ToUtf8 } from '../app/js/core/crypto.js';
 import { parseDate, nameSimilarity } from '../app/js/core/util.js';
@@ -1134,4 +1135,12 @@ test('CLI bank: showing a bank never rewrites the ledger; only a real change is 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('accounts flagged notMine stay out of net worth and spendable cash', () => {
+  const l = emptyLedger();
+  upsert(l, 'accounts', { name: '自己的', type: 'bank', balance: 1000, currency: 'TWD' });
+  upsert(l, 'accounts', { name: '代管的', type: 'bank', balance: 5000, currency: 'TWD', notMine: true });
+  assert.equal(totals(l, {}).accounts, 1000);
+  assert.equal(liquidCash(l, {}).total, 1000);
 });

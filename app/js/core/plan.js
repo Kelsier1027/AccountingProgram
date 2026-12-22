@@ -26,9 +26,9 @@ function nextDay(from, day) {
   return here >= from ? here : clampDay(addMonths(ym(from), 1), day);
 }
 
-/** Money we can spend now: bank, cash and e-wallet balances (securities cash and other assets excluded). */
+/** Money we can spend now: bank, cash and e-wallet balances (securities cash, other assets and accounts flagged notMine excluded). */
 export function liquidCash(ledger, prices) {
-  const accounts = live(ledger.accounts).filter((a) => CASH_TYPES.has(a.type || 'bank'));
+  const accounts = live(ledger.accounts).filter((a) => !a.notMine && CASH_TYPES.has(a.type || 'bank'));
   return {
     total: round2(sum(accounts, (a) => toBase(a.balance, a.currency, prices))),
     accounts: accounts.map((a) => ({ name: a.name, balance: round2(toBase(a.balance, a.currency, prices)), balanceDate: a.balanceDate || null })),
